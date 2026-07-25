@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Classroom QR Quiz System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Canvas Confetti for Correct Answer Animations -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <!-- HTML5 QR Code Reader Library for Real Camera Scanning -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Google Fonts: Inter & Fredoka / Bubblegum Sans style -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1120;
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    .font-game {
+      font-family: 'Fredoka', cursive, sans-serif;
+    }
+
+    /* Custom 3D Option Buttons from design specifications */
+    .btn-option-red {
+      background: linear-gradient(180deg, #ff5252 0%, #e03232 100%);
+      box-shadow: 0 6px 0 #a71d1d, 0 10px 15px rgba(224, 50, 50, 0.4);
+      border: 2px solid #ff7b7b;
+    }
+    .btn-option-red:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #a71d1d;
+    }
+
+    .btn-option-blue {
+      background: linear-gradient(180deg, #18c5ff 0%, #009be3 100%);
+      box-shadow: 0 6px 0 #006da1, 0 10px 15px rgba(0, 155, 227, 0.4);
+      border: 2px solid #6ee3ff;
+    }
+    .btn-option-blue:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #006da1;
+    }
+
+    .btn-option-yellow {
+      background: linear-gradient(180deg, #ffbe2e 0%, #f59e0b 100%);
+      box-shadow: 0 6px 0 #b46b00, 0 10px 15px rgba(245, 158, 11, 0.4);
+      border: 2px solid #ffdb7d;
+    }
+    .btn-option-yellow:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #b46b00;
+    }
+
+    .btn-option-green {
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      box-shadow: 0 6px 0 #02593e, 0 10px 15px rgba(16, 185, 129, 0.4);
+      border: 2px solid #5eead4;
+    }
+    .btn-option-green:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #02593e;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+
+    /* HTML5 QR Camera Video Stream Styling */
+    #camera-reader video {
+      border-radius: 0.75rem;
+      width: 100% !important;
+      object-fit: cover;
+    }
+    #camera-reader__scan_region {
+      background: transparent !important;
+    }
+    
+    /* Shake animation for wrong answers */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-12px); }
+      40%, 80% { transform: translateX(12px); }
+    }
+    .animate-shake {
+      animation: shake 0.5s ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 antialiased overflow-x-hidden">
+
+  <!-- TOP NAVIGATION CONTROL BAR -->
+  <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 sticky top-0 z-40 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- App Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
+          <i class="fa-solid fa-qrcode text-xl"></i>
+        </div>
+        <div>
+          <h1 class="font-game text-xl font-bold tracking-wide bg-gradient-to-r from-white via-slate-100 to-indigo-300 bg-clip-text text-transparent">
+            ClassPulse <span class="text-indigo-400 text-xs px-2 py-0.5 rounded-full bg-indigo-950 border border-indigo-800">LIVE SCAN</span>
+          </h1>
+          <p class="text-[11px] text-slate-400 font-medium">Dual Device Classroom Interactive Quiz</p>
+        </div>
+      </div>
+
+      <!-- Mode Selector Tabs (Projector / Phone / Split) -->
+      <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button id="tab-projector" onclick="switchView('projector')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 bg-indigo-600 text-white shadow-sm">
+          <i class="fa-solid fa-tv"></i> <span>Projector View</span>
+        </button>
+        <button id="tab-scanner" onclick="switchView('scanner')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 text-slate-400 hover:text-white">
+          <i class="fa-solid fa-mobile-screen-button"></i> <span>Phone Scanner</span>
+        </button>
+        <button id="tab-split" onclick="switchView('split')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 text-slate-400 hover:text-white">
+          <i class="fa-solid fa-table-columns"></i> <span>Split View (Demo)</span>
+        </button>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2">
+        <button onclick="openRosterModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition flex items-center gap-2">
+          <i class="fa-solid fa-users text-indigo-400"></i> Class Roster (<span id="roster-count-badge">8</span>)
+        </button>
+        <button onclick="toggleMuteSound()" id="btn-sound-toggle" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition">
+          <i class="fa-solid fa-volume-high text-emerald-400"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE CONTAINERS -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col">
+
+    <!-- PROJECTOR VIEW CONTAINER -->
+    <div id="view-projector" class="flex-1 flex flex-col space-y-6">
+      
+      <!-- Top Status Banner -->
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-900/80 border border-slate-800 p-4 rounded-2xl">
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-bold font-mono flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> LIVE SESSION
+          </span>
+          <span class="text-xs font-semibold text-slate-400">Class: <strong class="text-white">2 Cemerlang</strong></span>
+          <span class="text-xs font-semibold text-slate-400">Subject: <strong class="text-white">Mathematics (Time)</strong></span>
+        </div>
+
+        <!-- Question Counter & Countdown Timer -->
+        <div class="flex items-center gap-6">
+          <div class="text-right">
+            <div class="text-[10px] text-slate-400 uppercase tracking-wider font-bold">Progress</div>
+            <div class="text-sm font-bold text-white font-game" id="projector-question-num">Question 1 of 5</div>
+          </div>
+          <div class="flex items-center gap-2 bg-slate-950 px-4 py-2 rounded-xl border border-slate-800">
+            <i class="fa-regular fa-clock text-amber-400 animate-pulse"></i>
+            <span id="countdown-timer" class="font-mono text-xl font-bold text-amber-300">30s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Question Display Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-10 shadow-2xl flex flex-col items-center justify-center relative overflow-hidden min-h-[360px]">
+        
+        <!-- Prompt Label -->
+        <p id="projector-prompt" class="text-sm md:text-base text-slate-400 font-medium tracking-wide mb-6 text-center">
+          Select the matching word expression:
+        </p>
+
+        <!-- Question Target Container (Dynamic Visual Element: Clock / Digital Box / Word) -->
+        <div id="projector-target-box" class="w-full flex justify-center items-center my-2">
+          <!-- Dynamically filled by JavaScript -->
+        </div>
+
+        <!-- Animated Progress Counter Bar -->
+        <div class="w-full max-w-md mt-8 space-y-2">
+          <div class="flex justify-between text-xs font-semibold text-slate-400">
+            <span>Class Response Progress</span>
+            <span id="answered-ratio-text" class="text-indigo-400 font-bold">0 / 8 Answered</span>
+          </div>
+          <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden p-0.5 border border-slate-800">
+            <div id="projector-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-Option Visual Display (A, B, C, D) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 max-w-4xl mx-auto w-full">
+        <!-- Option A (Red) -->
+        <div id="opt-container-0" class="btn-option-red rounded-2xl p-5 text-white flex items-center justify-between transition transform hover:-translate-y-1">
+          <div class="flex items-center gap-4">
+            <span class="w-10 h-10 rounded-xl bg-white/20 text-white font-bold text-lg font-game flex items-center justify-center shadow-inner">A</span>
+            <span id="opt-text-0" class="font-game text-xl md:text-2xl font-bold">Twenty past four</span>
+          </div>
+          <span id="opt-count-0" class="text-xs font-bold font-mono bg-black/30 px-3 py-1 rounded-full border border-white/20">0 scans</span>
+        </div>
+
+        <!-- Option B (Blue) -->
+        <div id="opt-container-1" class="btn-option-blue rounded-2xl p-5 text-white flex items-center justify-between transition transform hover:-translate-y-1">
+          <div class="flex items-center gap-4">
+            <span class="w-10 h-10 rounded-xl bg-white/20 text-white font-bold text-lg font-game flex items-center justify-center shadow-inner">B</span>
+            <span id="opt-text-1" class="font-game text-xl md:text-2xl font-bold">Twenty to eight</span>
+          </div>
+          <span id="opt-count-1" class="text-xs font-bold font-mono bg-black/30 px-3 py-1 rounded-full border border-white/20">0 scans</span>
+        </div>
+
+        <!-- Option C (Yellow) -->
+        <div id="opt-container-2" class="btn-option-yellow rounded-2xl p-5 text-slate-900 flex items-center justify-between transition transform hover:-translate-y-1">
+          <div class="flex items-center gap-4">
+            <span class="w-10 h-10 rounded-xl bg-black/10 text-slate-900 font-bold text-lg font-game flex items-center justify-center shadow-inner">C</span>
+            <span id="opt-text-2" class="font-game text-xl md:text-2xl font-bold">Half past five</span>
+          </div>
+          <span id="opt-count-2" class="text-xs font-bold font-mono bg-black/20 px-3 py-1 rounded-full border border-black/10">0 scans</span>
+        </div>
+
+        <!-- Option D (Green) -->
+        <div id="opt-container-3" class="btn-option-green rounded-2xl p-5 text-white flex items-center justify-between transition transform hover:-translate-y-1">
+          <div class="flex items-center gap-4">
+            <span class="w-10 h-10 rounded-xl bg-white/20 text-white font-bold text-lg font-game flex items-center justify-center shadow-inner">D</span>
+            <span id="opt-text-3" class="font-game text-xl md:text-2xl font-bold">Ten to four</span>
+          </div>
+          <span id="opt-count-3" class="text-xs font-bold font-mono bg-black/30 px-3 py-1 rounded-full border border-white/20">0 scans</span>
+        </div>
+      </div>
+
+      <!-- Controls Row on Projector View -->
+      <div class="flex justify-between items-center pt-2">
+        <button onclick="prevQuestion()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold transition flex items-center gap-2">
+          <i class="fa-solid fa-arrow-left"></i> Previous Question
+        </button>
+        <button onclick="resetCurrentQuestion()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-amber-400 text-xs font-semibold transition flex items-center gap-2">
+          <i class="fa-solid fa-rotate-right"></i> Reset Responses
+        </button>
+        <button onclick="nextQuestion()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-indigo-600/30">
+          Next Question <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- PHONE SCANNER VIEW (Teacher Mobile Device View) -->
+    <div id="view-scanner" class="hidden space-y-6 max-w-lg mx-auto w-full">
+      
+      <!-- Teacher Phone Header -->
+      <div class="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-4 text-white shadow-lg flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold tracking-wider uppercase bg-white/20 px-2 py-0.5 rounded-full">Teacher Mobile Device</span>
+          <h2 class="font-game text-lg font-bold">Live Scan Console</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-300 animate-ping"></span>
+          <span class="text-xs font-mono font-bold">SYNCED</span>
+        </div>
+      </div>
+
+      <!-- Real Camera Scanner Component -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+            <i class="fa-solid fa-camera text-emerald-400"></i> Real Camera QR Scanner
+          </h3>
+          <span class="text-[10px] text-slate-400">Class: 2 Cemerlang</span>
+        </div>
+
+        <!-- Real Camera Stream Viewport -->
+        <div class="relative bg-black rounded-xl overflow-hidden min-h-[240px] border-2 border-emerald-500/50 flex flex-col items-center justify-center">
+          
+          <!-- Live QR Video Feed Container -->
+          <div id="camera-reader" class="w-full h-full min-h-[220px]"></div>
+
+          <!-- Pre-Start Placeholder Container -->
+          <div id="camera-placeholder" class="py-8 px-4 flex flex-col items-center text-center space-y-3 z-10">
+            <i class="fa-solid fa-qrcode text-5xl text-emerald-400/80 animate-pulse"></i>
+            <p class="text-xs text-slate-300 font-medium max-w-xs">Tap below to turn on phone camera and scan printable student QR cards in real time.</p>
+            <button onclick="startCameraScanner()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition flex items-center gap-2">
+              <i class="fa-solid fa-power-off"></i> Turn On Camera Scanner
+            </button>
+          </div>
+
+          <!-- Active Camera Bar -->
+          <div id="camera-active-bar" class="hidden absolute top-2 right-2 z-20 bg-slate-950/80 backdrop-blur-md px-3 py-1 rounded-full border border-emerald-500/40 text-[10px] font-mono text-emerald-400 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            CAMERA SCANNING ACTIVE
+          </div>
+        </div>
+
+        <!-- Camera Toolbar -->
+        <div id="camera-controls-row" class="hidden flex items-center justify-between gap-2 pt-1">
+          <button onclick="stopCameraScanner()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700 text-xs font-semibold transition flex items-center gap-2">
+            <i class="fa-solid fa-circle-stop text-rose-400"></i> Stop Camera
+          </button>
+          <button onclick="toggleCameraFacing()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 text-xs font-semibold transition flex items-center gap-2">
+            <i class="fa-solid fa-camera-rotate text-indigo-400"></i> Switch Camera
+          </button>
+        </div>
+
+        <!-- Quick Scan Simulator Buttons -->
+        <div class="mt-2 flex flex-wrap gap-1.5 justify-center z-10 px-2 pt-2 border-t border-slate-800/60">
+          <span class="text-[10px] text-slate-400 w-full text-center font-medium">Quick Scan Simulation (No camera required):</span>
+          <button onclick="simulateScan('TK001', 'B')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white text-xs font-bold transition">Ali (B)</button>
+          <button onclick="simulateScan('TK002', 'D')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white text-xs font-bold transition">Siti (D)</button>
+          <button onclick="simulateScan('TK003', 'A')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white text-xs font-bold transition">Kumar (A)</button>
+          <button onclick="simulateScan('TK099', 'C')" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-bold border border-rose-800/50 transition">Unregistered</button>
+        </div>
+
+        <!-- Manual QR Code Text Payload Entry -->
+        <div class="flex gap-2">
+          <input type="text" id="manual-scan-input" placeholder="Type payload manually (e.g. TK001:B)" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500">
+          <button onclick="submitManualScan()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+            Submit
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Student Status Grid -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+            <i class="fa-solid fa-users-viewfinder text-indigo-400"></i> Pupil Status Matrix
+          </h3>
+          <div class="flex gap-2 text-[10px]">
+            <span class="text-emerald-400 font-bold">🟢 Correct</span>
+            <span class="text-rose-400 font-bold">🔴 Wrong</span>
+            <span class="text-amber-400 font-bold">🟡 Waiting</span>
+          </div>
+        </div>
+
+        <div id="phone-student-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto pr-1">
+          <!-- Dynamically populated student cards -->
+        </div>
+      </div>
+
+      <!-- Live Scan Activity Log -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2 border-b border-slate-800 pb-2">
+          <i class="fa-solid fa-clock-rotate-left text-purple-400"></i> Recent Activity Feed
+        </h3>
+        <div id="phone-scan-log" class="space-y-1.5 max-h-40 overflow-y-auto text-xs font-mono">
+          <!-- Log lines will be appended here -->
+          <div class="text-slate-500 text-[11px] text-center py-2">No scans recorded yet for this question.</div>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- SCAN CONFIRMATION MODAL (Anti-Cheating Identity Verification) -->
+  <div id="modal-confirm-scan" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border-2 border-indigo-500/60 rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-5 animate-shake">
+      
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2 text-indigo-400 font-bold text-xs uppercase tracking-wider">
+          <i class="fa-solid fa-shield-halved text-sm"></i> Student Verification
+        </div>
+        <span class="text-[10px] font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full">TK-CHECK</span>
+      </div>
+
+      <!-- Student Profile Card in Modal -->
+      <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
+        <div class="flex items-center gap-3">
+          <div id="modal-student-avatar" class="w-12 h-12 rounded-xl bg-indigo-600 text-white font-game text-xl font-bold flex items-center justify-center shadow-md">
+            A
+          </div>
+          <div>
+            <h4 id="modal-student-name" class="font-bold text-white text-base">Ali Bin Ahmad</h4>
+            <div class="flex items-center gap-2 text-xs text-slate-400">
+              <span>ID: <strong id="modal-student-id" class="text-slate-200">TK001</strong></span> • 
+              <span>Class: <strong id="modal-student-class" class="text-slate-200">2 Cemerlang</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 p-3 rounded-xl border border-slate-800/80 flex items-center justify-between">
+          <span class="text-xs text-slate-400">Scanned Answer:</span>
+          <span id="modal-selected-option" class="font-game text-xl font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-3 py-0.5 rounded-lg">
+            Option B
+          </span>
+        </div>
+      </div>
+
+      <p class="text-xs text-slate-300 text-center">
+        Verify that this card belongs to <strong id="modal-verify-name-text" class="text-white">Ali Bin Ahmad</strong> before saving.
+      </p>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="cancelScanConfirm()" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition border border-slate-700">
+          ❌ Cancel
+        </button>
+        <button onclick="acceptScanConfirm()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-lg shadow-emerald-600/30">
+          ✅ Confirm & Save
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- PROJECTOR INSTANT ANSWER FEEDBACK OVERLAY -->
+  <div id="projector-feedback-overlay" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="text-center space-y-4 max-w-md w-full p-8 rounded-3xl bg-slate-900 border-2 border-slate-800 shadow-2xl">
+      <div id="feedback-icon-box" class="w-20 h-20 mx-auto rounded-full flex items-center justify-center text-4xl shadow-xl">
+        <!-- Filled by JS -->
+      </div>
+      <div>
+        <h3 id="feedback-student-name" class="font-game text-2xl font-bold text-white">Ali Bin Ahmad</h3>
+        <p id="feedback-result-subtitle" class="text-sm font-semibold mt-1">Answered Correctly!</p>
+      </div>
+      <div id="feedback-points-badge" class="inline-block px-4 py-1.5 rounded-full bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-amber-300">
+        +10 Points Added
+      </div>
+    </div>
+  </div>
+
+  <!-- ROSTER & PRINTABLE QR CARDS MODAL -->
+  <div id="modal-roster" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
+      
+      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div>
+          <h3 class="font-game text-xl font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-users text-indigo-400"></i> Class Roster & Printable QR Cards
+          </h3>
+          <p class="text-xs text-slate-400">Manage pupil enrollment and download printable 4-way ABCD QR polling cards.</p>
+        </div>
+        <button onclick="closeRosterModal()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Add New Pupil Form -->
+      <div class="py-4 border-b border-slate-800 flex flex-wrap gap-2">
+        <input type="text" id="new-student-name" placeholder="Enter student full name" class="flex-1 min-w-[200px] bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+        <button onclick="addNewStudent()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition flex items-center gap-2">
+          <i class="fa-solid fa-user-plus"></i> Add Pupil
+        </button>
+        <button onclick="downloadPrintableSheet()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-2 shadow-lg shadow-emerald-600/20">
+          <i class="fa-solid fa-print"></i> DOWNLOAD QR FOR PRINTING
+        </button>
+      </div>
+
+      <!-- Student Card Roster List -->
+      <div id="roster-card-grid" class="flex-1 overflow-y-auto py-4 grid grid-cols-1 md:grid-cols-2 gap-3 pr-2">
+        <!-- Student cards generated here -->
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    /* Global Application State */
+    window.appState = {
+      currentView: 'projector',
+      currentQuestionIndex: 0,
+      responses: {}, // { studentId: { answer: 'B', isCorrect: true, time: '09:15:08' } }
+      pendingScan: null, // Scanned payload awaiting teacher confirmation popup
+      audioEnabled: true,
+      timerSeconds: 30,
+      timerInterval: null,
+      lastScannedText: null,
+      lastScanTime: 0
+    };
+
+    // Class Pupil Roster Data
+    window.students = [
+      { id: 'TK001', name: 'Ali Bin Ahmad', class: '2 Cemerlang' },
+      { id: 'TK002', name: 'Siti Nur Aisyah', class: '2 Cemerlang' },
+      { id: 'TK003', name: 'Kumar a/l Muthu', class: '2 Cemerlang' },
+      { id: 'TK004', name: 'Mei Ling Tan', class: '2 Cemerlang' },
+      { id: 'TK005', name: 'Ahmad Daniel', class: '2 Cemerlang' },
+      { id: 'TK006', name: 'Nurul Huda', class: '2 Cemerlang' },
+      { id: 'TK007', name: 'Jason Lee', class: '2 Cemerlang' },
+      { id: 'TK008', name: 'Kavitha Devi', class: '2 Cemerlang' }
+    ];
+
+    // Quiz Questions Database (Types: digital-to-word, clock-to-digital, word-to-digital)
+    window.questions = [
+      {
+        id: 1,
+        type: 'digital-to-word',
+        prompt: 'Select the matching word expression:',
+        digitalTime: '3:50',
+        options: [
+          'Twenty past four',
+          'Twenty to eight',
+          'Half past five',
+          'Ten to four'
+        ],
+        correctIndex: 3 // 'Ten to four'
+      },
+      {
+        id: 2,
+        type: 'clock-to-digital',
+        prompt: 'What time does this clock show?',
+        hour: 4,
+        minute: 0,
+        options: [
+          '12:00',
+          '2:50',
+          '4:00',
+          '8:35'
+        ],
+        correctIndex: 2 // '4:00'
+      },
+      {
+        id: 3,
+        type: 'word-to-digital',
+        prompt: 'Select the matching digital time:',
+        wordExpression: 'Quarter to five',
+        options: [
+          '12:00',
+          '7:35',
+          '3:30',
+          '4:45'
+        ],
+        correctIndex: 3 // '4:45'
+      }
+    ];
+
+    // Camera Scanner Handle
+    let html5QrScanner = null;
+    let cameraFacingMode = "environment"; // Rear camera default
+
+    /* Web Audio Sound Synthesizer */
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (!window.appState.audioEnabled) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'correct') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+          osc.frequency.exponentialRampToValueAtTime(1046.50, audioCtx.currentTime + 0.3); // C6
+          gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'wrong') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+          osc.frequency.linearRampToValueAtTime(110, audioCtx.currentTime + 0.3);
+          gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'tick') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.05);
+        }
+      } catch (e) {
+        console.error("Audio playback error:", e);
+      }
+    }
+
+    function toggleMuteSound() {
+      window.appState.audioEnabled = !window.appState.audioEnabled;
+      const btn = document.getElementById('btn-sound-toggle');
+      if (window.appState.audioEnabled) {
+        btn.innerHTML = `<i class="fa-solid fa-volume-high text-emerald-400"></i>`;
+      } else {
+        btn.innerHTML = `<i class="fa-solid fa-volume-xmark text-slate-500"></i>`;
+      }
+    }
+
+    function switchView(view) {
+      window.appState.currentView = view;
+      const proj = document.getElementById('view-projector');
+      const scan = document.getElementById('view-scanner');
+
+      document.getElementById('tab-projector').className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 " + (view === 'projector' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white');
+      document.getElementById('tab-scanner').className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 " + (view === 'scanner' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white');
+      document.getElementById('tab-split').className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 " + (view === 'split' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white');
+
+      if (view === 'projector') {
+        proj.classList.remove('hidden');
+        scan.classList.add('hidden');
+      } else if (view === 'scanner') {
+        proj.classList.add('hidden');
+        scan.classList.remove('hidden');
+        startCameraScanner();
+      } else if (view === 'split') {
+        proj.classList.remove('hidden');
+        scan.classList.remove('hidden');
+        startCameraScanner();
+      }
+    }
+
+    async function startCameraScanner() {
+      const placeholder = document.getElementById('camera-placeholder');
+      const activeBar = document.getElementById('camera-active-bar');
+      const controlsRow = document.getElementById('camera-controls-row');
+
+      try {
+        if (!html5QrScanner) {
+          html5QrScanner = new Html5Qrcode("camera-reader");
+        }
+
+        const config = {
+          fps: 10,
+          qrbox: { width: 220, height: 220 },
+          aspectRatio: 1.0
+        };
+
+        await html5QrScanner.start(
+          { facingMode: cameraFacingMode },
+          config,
+          onQrScanSuccess,
+          onQrScanError
+        );
+
+        if (placeholder) placeholder.classList.add('hidden');
+        if (activeBar) activeBar.classList.remove('hidden');
+        if (controlsRow) controlsRow.classList.remove('hidden');
+
+      } catch (err) {
+        console.warn("Camera initiation error or fallback:", err);
+      }
+    }
+
+    async function stopCameraScanner() {
+      if (html5QrScanner && html5QrScanner.isScanning) {
+        try {
+          await html5QrScanner.stop();
+        } catch (e) {
+          console.error("Stop scanner error:", e);
+        }
+      }
+
+      const placeholder = document.getElementById('camera-placeholder');
+      const activeBar = document.getElementById('camera-active-bar');
+      const controlsRow = document.getElementById('camera-controls-row');
+
+      if (placeholder) placeholder.classList.remove('hidden');
+      if (activeBar) activeBar.classList.add('hidden');
+      if (controlsRow) controlsRow.classList.add('hidden');
+    }
+
+    async function toggleCameraFacing() {
+      await stopCameraScanner();
+      cameraFacingMode = (cameraFacingMode === "environment") ? "user" : "environment";
+      await startCameraScanner();
+    }
+
+    function onQrScanSuccess(decodedText) {
+      const now = Date.now();
+      if (window.appState.lastScannedText === decodedText && (now - window.appState.lastScanTime < 3000)) {
+        return; // Throttle repetitive frame scans
+      }
+
+      window.appState.lastScannedText = decodedText;
+      window.appState.lastScanTime = now;
+
+      processScannedCode(decodedText);
+    }
+
+    function onQrScanError(errorMessage) {
+      // Quiet background polling
+    }
+
+    function processScannedCode(rawPayload) {
+      // Example payloads: "TK001:B" or "TK001"
+      let studentId = rawPayload.trim();
+      let answerOption = 'B'; // default fallback option if unspecified in barcode
+
+      if (rawPayload.includes(':')) {
+        const parts = rawPayload.split(':');
+        studentId = parts[0].trim();
+        answerOption = parts[1].trim().toUpperCase();
+      }
+
+      const student = window.students.find(s => s.id === studentId);
+
+      // Check 1: Student Registration Protection
+      if (!student) {
+        alert(`❌ Student Not Registered\n\nThe scanned QR code (${studentId}) is not registered in this class.`);
+        playSound('wrong');
+        return; // Reject scan
+      }
+
+      // Check 2: Duplicate Scan Protection
+      if (window.appState.responses[studentId]) {
+        const replace = confirm(`⚠️ Already Answered\n\n${student.name} (${studentId}) has already recorded an answer for this question.\n\nDo you want to replace their response?`);
+        if (!replace) return;
+      }
+
+      // Store in pending confirmation state
+      window.appState.pendingScan = {
+        studentId: student.id,
+        studentName: student.name,
+        className: student.class,
+        answerOption: answerOption
+      };
+
+      // Display Anti-Cheating Confirmation Popup on Phone View
+      showScanConfirmModal();
+    }
+
+    function showScanConfirmModal() {
+      const scan = window.appState.pendingScan;
+      if (!scan) return;
+
+      document.getElementById('modal-student-name').innerText = scan.studentName;
+      document.getElementById('modal-verify-name-text').innerText = scan.studentName;
+      document.getElementById('modal-student-id').innerText = scan.studentId;
+      document.getElementById('modal-student-class').innerText = scan.className;
+      document.getElementById('modal-selected-option').innerText = `Option ${scan.answerOption}`;
+      document.getElementById('modal-student-avatar').innerText = scan.studentName.charAt(0);
+
+      document.getElementById('modal-confirm-scan').classList.remove('hidden');
+      playSound('tick');
+    }
+
+    function cancelScanConfirm() {
+      window.appState.pendingScan = null;
+      document.getElementById('modal-confirm-scan').classList.add('hidden');
+    }
+
+    function acceptScanConfirm() {
+      const scan = window.appState.pendingScan;
+      if (!scan) return;
+
+      document.getElementById('modal-confirm-scan').classList.add('hidden');
+
+      const q = window.questions[window.appState.currentQuestionIndex];
+      const optionLetters = ['A', 'B', 'C', 'D'];
+      const correctOptionLetter = optionLetters[q.correctIndex];
+      const isCorrect = (scan.answerOption === correctOptionLetter);
+
+      const timeStr = new Date().toLocaleTimeString('en-GB', { hour12: false });
+
+      // Save Student Response
+      window.appState.responses[scan.studentId] = {
+        answer: scan.answerOption,
+        isCorrect: isCorrect,
+        time: timeStr
+      };
+
+      // Clear pending
+      window.appState.pendingScan = null;
+
+      // Update Sync UI across all views
+      updateUI();
+
+      // Trigger Projector Visual Feedback
+      triggerProjectorFeedback(scan.studentName, isCorrect, scan.answerOption);
+    }
+
+    function simulateScan(studentId, option) {
+      processScannedCode(`${studentId}:${option}`);
+    }
+
+    function submitManualScan() {
+      const val = document.getElementById('manual-scan-input').value;
+      if (val) {
+        processScannedCode(val);
+        document.getElementById('manual-scan-input').value = '';
+      }
+    }
+
+    function triggerProjectorFeedback(studentName, isCorrect, optionLetter) {
+      const overlay = document.getElementById('projector-feedback-overlay');
+      const iconBox = document.getElementById('feedback-icon-box');
+      const nameEl = document.getElementById('feedback-student-name');
+      const subEl = document.getElementById('feedback-result-subtitle');
+      const badgeEl = document.getElementById('feedback-points-badge');
+
+      nameEl.innerText = studentName;
+
+      if (isCorrect) {
+        playSound('correct');
+        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+        iconBox.className = "w-20 h-20 mx-auto rounded-full flex items-center justify-center text-4xl shadow-xl bg-emerald-500/20 text-emerald-400 border-2 border-emerald-500";
+        iconBox.innerHTML = `<i class="fa-solid fa-check"></i>`;
+        subEl.className = "text-sm font-semibold mt-1 text-emerald-400";
+        subEl.innerText = `✅ Correct! (Option ${optionLetter})`;
+        badgeEl.innerText = "+10 Points Added";
+        badgeEl.className = "inline-block px-4 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-800 text-xs font-mono font-bold text-emerald-300";
+      } else {
+        playSound('wrong');
+        iconBox.className = "w-20 h-20 mx-auto rounded-full flex items-center justify-center text-4xl shadow-xl bg-rose-500/20 text-rose-400 border-2 border-rose-500 animate-shake";
+        iconBox.innerHTML = `<i class="fa-solid fa-xmark"></i>`;
+        subEl.className = "text-sm font-semibold mt-1 text-rose-400";
+        subEl.innerText = `❌ Incorrect (Option ${optionLetter})`;
+        badgeEl.innerText = "+0 Points";
+        badgeEl.className = "inline-block px-4 py-1.5 rounded-full bg-rose-950/80 border border-rose-800 text-xs font-mono font-bold text-rose-300";
+      }
+
+      overlay.classList.remove('hidden');
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+      }, 1800);
+    }
+
+    function renderQuestion() {
+      const q = window.questions[window.appState.currentQuestionIndex];
+      document.getElementById('projector-question-num').innerText = `Question ${q.id} of ${window.questions.length}`;
+      document.getElementById('projector-prompt').innerText = q.prompt;
+
+      const targetBox = document.getElementById('projector-target-box');
+      targetBox.innerHTML = '';
+
+      if (q.type === 'digital-to-word') {
+        targetBox.innerHTML = `
+          <div class="bg-amber-50 border-4 border-amber-400 rounded-3xl px-12 py-5 shadow-inner">
+            <span class="font-game text-5xl md:text-6xl font-bold text-rose-600 tracking-wider">${q.digitalTime}</span>
+          </div>
+        `;
+      } else if (q.type === 'clock-to-digital') {
+        const canvas = document.createElement('canvas');
+        canvas.width = 240;
+        canvas.height = 240;
+        canvas.className = "drop-shadow-2xl";
+        targetBox.appendChild(canvas);
+        drawAnalogueClock(canvas, q.hour, q.minute);
+      } else if (q.type === 'word-to-digital') {
+        targetBox.innerHTML = `
+          <div class="bg-indigo-50/10 border-2 border-indigo-400/80 rounded-3xl px-10 py-6 text-center backdrop-blur shadow-lg">
+            <span class="font-game text-3xl md:text-4xl font-bold text-sky-300">${q.wordExpression}</span>
+          </div>
+        `;
+      }
+
+      // Populate Option Buttons Text
+      const optionLetters = ['A', 'B', 'C', 'D'];
+      q.options.forEach((optText, idx) => {
+        document.getElementById(`opt-text-${idx}`).innerText = optText;
+      });
+
+      updateUI();
+    }
+
+    function drawAnalogueClock(canvas, hour, minute) {
+      const ctx = canvas.getContext('2d');
+      const radius = canvas.width / 2;
+      ctx.translate(radius, radius);
+      const r = radius * 0.9;
+
+      // Outer Yellow Ring
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, 2 * Math.PI);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#facc15';
+      ctx.stroke();
+
+      // Inner Dial Rim
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 6, 0, 2 * Math.PI);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#6366f1';
+      ctx.stroke();
+
+      // Clock Numbers
+      ctx.font = 'bold 16px Fredoka';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#1e293b';
+      for (let num = 1; num <= 12; num++) {
+        let ang = num * Math.PI / 6;
+        ctx.rotate(ang);
+        ctx.translate(0, -r * 0.78);
+        ctx.rotate(-ang);
+        ctx.fillText(num.toString(), 0, 0);
+        ctx.rotate(ang);
+        ctx.translate(0, r * 0.78);
+        ctx.rotate(-ang);
+      }
+
+      // Minute Ticks
+      for (let i = 0; i < 60; i++) {
+        let ang = i * Math.PI / 30;
+        ctx.beginPath();
+        ctx.lineWidth = (i % 5 === 0) ? 3 : 1;
+        ctx.strokeStyle = (i % 5 === 0) ? '#ef4444' : '#94a3b8';
+        let startR = (i % 5 === 0) ? r - 14 : r - 10;
+        ctx.moveTo(startR * Math.sin(ang), -startR * Math.cos(ang));
+        ctx.lineTo((r - 6) * Math.sin(ang), -(r - 6) * Math.cos(ang));
+        ctx.stroke();
+      }
+
+      // Hour Hand
+      let hourAngle = ((hour % 12) + minute / 60) * (Math.PI / 6);
+      ctx.beginPath();
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#1e293b';
+      ctx.moveTo(0, 0);
+      ctx.lineTo((r * 0.5) * Math.sin(hourAngle), -(r * 0.5) * Math.cos(hourAngle));
+      ctx.stroke();
+
+      // Minute Hand
+      let minuteAngle = (minute * Math.PI / 30);
+      ctx.beginPath();
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0284c7';
+      ctx.moveTo(0, 0);
+      ctx.lineTo((r * 0.72) * Math.sin(minuteAngle), -(r * 0.72) * Math.cos(minuteAngle));
+      ctx.stroke();
+
+      // Center Pin
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, 2 * Math.PI);
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.translate(-radius, -radius);
+    }
+
+    function updateUI() {
+      const answeredCount = Object.keys(window.appState.responses).length;
+      const totalStudents = window.students.length;
+      const pct = Math.round((answeredCount / totalStudents) * 100);
+
+      document.getElementById('answered-ratio-text').innerText = `${answeredCount} / ${totalStudents} Answered`;
+      document.getElementById('projector-progress-bar').style.width = `${pct}%`;
+
+      // Option Scan Tallies
+      const counts = { A: 0, B: 0, C: 0, D: 0 };
+      Object.values(window.appState.responses).forEach(resp => {
+        if (counts[resp.answer] !== undefined) counts[resp.answer]++;
+      });
+
+      ['A', 'B', 'C', 'D'].forEach((letter, idx) => {
+        document.getElementById(`opt-count-${idx}`).innerText = `${counts[letter]} scans`;
+      });
+
+      // Phone View Student Grid
+      const grid = document.getElementById('phone-student-grid');
+      grid.innerHTML = '';
+
+      window.students.forEach(student => {
+        const resp = window.appState.responses[student.id];
+        let statusBg = "bg-slate-950 border-slate-800 text-slate-400";
+        let statusBadge = "🟡 Waiting";
+
+        if (resp) {
+          if (resp.isCorrect) {
+            statusBg = "bg-emerald-950/60 border-emerald-800 text-emerald-300";
+            statusBadge = `🟢 Correct (${resp.answer})`;
+          } else {
+            statusBg = "bg-rose-950/60 border-rose-800 text-rose-300";
+            statusBadge = `🔴 Wrong (${resp.answer})`;
+          }
+        }
+
+        const card = document.createElement('div');
+        card.className = `p-2.5 rounded-xl border flex flex-col justify-between text-xs font-semibold ${statusBg}`;
+        card.innerHTML = `
+          <div class="font-bold text-slate-200 truncate">${student.name}</div>
+          <div class="flex items-center justify-between mt-1 text-[10px]">
+            <span class="font-mono text-slate-400">${student.id}</span>
+            <span class="font-bold">${statusBadge}</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      // Phone View Activity Log
+      const logBox = document.getElementById('phone-scan-log');
+      if (answeredCount === 0) {
+        logBox.innerHTML = `<div class="text-slate-500 text-[11px] text-center py-2">No scans recorded yet for this question.</div>`;
+      } else {
+        logBox.innerHTML = '';
+        Object.entries(window.appState.responses).reverse().forEach(([stId, resp]) => {
+          const st = window.students.find(s => s.id === stId);
+          const name = st ? st.name : stId;
+          const row = document.createElement('div');
+          row.className = "flex items-center justify-between py-1 border-b border-slate-800/60 text-[11px]";
+          row.innerHTML = `
+            <span class="text-slate-400">${resp.time}</span>
+            <span class="font-bold text-slate-200 truncate max-w-[120px]">${name}</span>
+            <span class="font-bold font-mono px-1.5 py-0.5 rounded ${resp.isCorrect ? 'bg-emerald-950 text-emerald-400' : 'bg-rose-950 text-rose-400'}">Option ${resp.answer}</span>
+          `;
+          logBox.appendChild(row);
+        });
+      }
+
+      document.getElementById('roster-count-badge').innerText = window.students.length;
+    }
+
+    function resetCurrentQuestion() {
+      window.appState.responses = {};
+      updateUI();
+    }
+
+    function nextQuestion() {
+      if (window.appState.currentQuestionIndex < window.questions.length - 1) {
+        window.appState.currentQuestionIndex++;
+        window.appState.responses = {};
+        renderQuestion();
+      } else {
+        alert("🎉 Session Complete!\n\nAll quiz questions completed.");
+      }
+    }
+
+    function prevQuestion() {
+      if (window.appState.currentQuestionIndex > 0) {
+        window.appState.currentQuestionIndex--;
+        window.appState.responses = {};
+        renderQuestion();
+      }
+    }
+
+    function openRosterModal() {
+      renderRosterModal();
+      document.getElementById('modal-roster').classList.remove('hidden');
+    }
+
+    function closeRosterModal() {
+      document.getElementById('modal-roster').classList.add('hidden');
+    }
+
+    function renderRosterModal() {
+      const grid = document.getElementById('roster-card-grid');
+      grid.innerHTML = '';
+
+      window.students.forEach(student => {
+        const card = document.createElement('div');
+        card.className = "bg-slate-950 border border-slate-800 p-4 rounded-2xl flex items-center justify-between gap-3";
+        card.innerHTML = `
+          <div class="flex items-center gap-3">
+            <!-- Simulated QR Thumbnail -->
+            <div class="w-14 h-14 bg-white p-1 rounded-lg flex flex-col items-center justify-center text-slate-900 shadow">
+              <i class="fa-solid fa-qrcode text-2xl"></i>
+              <span class="text-[8px] font-mono font-bold mt-0.5">${student.id}</span>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold text-white">${student.name}</h4>
+              <p class="text-[10px] text-slate-400 font-mono">ID: ${student.id} | ${student.class}</p>
+              <div class="flex gap-1 mt-1.5">
+                <button onclick="simulateScan('${student.id}', 'A')" class="px-1.5 py-0.5 bg-rose-950 text-rose-300 rounded text-[9px] font-bold">A</button>
+                <button onclick="simulateScan('${student.id}', 'B')" class="px-1.5 py-0.5 bg-sky-950 text-sky-300 rounded text-[9px] font-bold">B</button>
+                <button onclick="simulateScan('${student.id}', 'C')" class="px-1.5 py-0.5 bg-amber-950 text-amber-300 rounded text-[9px] font-bold">C</button>
+                <button onclick="simulateScan('${student.id}', 'D')" class="px-1.5 py-0.5 bg-emerald-950 text-emerald-300 rounded text-[9px] font-bold">D</button>
+              </div>
+            </div>
+          </div>
+          <button onclick="removeStudent('${student.id}')" class="p-2 text-slate-500 hover:text-rose-400 transition">
+            <i class="fa-solid fa-trash-can text-sm"></i>
+          </button>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function addNewStudent() {
+      const input = document.getElementById('new-student-name');
+      const name = input.value.trim();
+      if (!name) return;
+
+      const nextIdNum = window.students.length + 1;
+      const idStr = `TK${nextIdNum.toString().padStart(3, '0')}`;
+
+      window.students.push({
+        id: idStr,
+        name: name,
+        class: '2 Cemerlang'
+      });
+
+      input.value = '';
+      renderRosterModal();
+      updateUI();
+    }
+
+    function removeStudent(id) {
+      window.students = window.students.filter(s => s.id !== id);
+      renderRosterModal();
+      updateUI();
+    }
+
+    function downloadPrintableSheet() {
+      let printContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Classroom Polling QR Cards - 2 Cemerlang</title>
+          <style>
+            body { font-family: sans-serif; padding: 20px; background: white; color: black; }
+            h1 { text-align: center; font-size: 20px; margin-bottom: 5px; }
+            p { text-align: center; font-size: 12px; color: #555; margin-bottom: 20px; }
+            .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+            .card { border: 2px solid #000; padding: 15px; border-radius: 12px; text-align: center; position: relative; }
+            .student-name { font-size: 16px; font-weight: bold; margin-bottom: 4px; }
+            .student-id { font-size: 12px; font-family: monospace; color: #333; margin-bottom: 10px; }
+            .qr-box { border: 2px dashed #333; padding: 20px; font-family: monospace; font-size: 14px; font-weight: bold; margin: 10px 0; background: #fafafa; }
+            .orient-top { font-weight: bold; font-size: 14px; }
+            .orient-sides { display: flex; justify-content: space-between; font-weight: bold; font-size: 14px; padding: 0 10px; }
+          </style>
+        </head>
+        <body>
+          <h1>Classroom Printable 4-Way Polling Cards</h1>
+          <p>Rotate card so desired choice (A, B, C, D) faces UP pointing towards teacher phone camera.</p>
+          <div class="grid">
+      `;
+
+      window.students.forEach(s => {
+        printContent += `
+          <div class="card">
+            <div class="orient-top">▲ OPTION A ▲</div>
+            <div class="student-name">${s.name}</div>
+            <div class="student-id">ID: ${s.id} | Class: ${s.class}</div>
+            <div class="orient-sides">
+              <span>◄ D</span>
+              <span>B ►</span>
+            </div>
+            <div class="qr-box">
+              [ QR CODE PAYLOAD: ${s.id} ]
+            </div>
+            <div class="orient-top">▼ OPTION C ▼</div>
+          </div>
+        `;
+      });
+
+      printContent += `
+          </div>
+          <script>window.print();<\/script>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob([printContent], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Class_2_Cemerlang_QR_Cards.html`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    window.onload = function () {
+      renderQuestion();
+
+      // Countdown Timer Loop
+      setInterval(() => {
+        if (window.appState.timerSeconds > 0) {
+          window.appState.timerSeconds--;
+          document.getElementById('countdown-timer').innerText = `${window.appState.timerSeconds}s`;
+        }
+      }, 1000);
+    };
+  </script>
+</body>
+</html>
